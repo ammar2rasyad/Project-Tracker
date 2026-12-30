@@ -10,6 +10,12 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  experimental: {
+    staleTimes: {
+      dynamic: 60, // Simpan halaman dinamis di memori browser selama 60 detik
+      static: 180,
+    },
+  },
 };
 
 export default nextConfig;

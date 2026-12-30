@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import useSWR from 'swr';
 import { Check, Plus, Trash2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { getTodayYMD, type DailyTask } from '@/types/database';
@@ -14,7 +15,11 @@ export function DailySpaceClient({ initialTasks, userId }: Props) {
   const supabase = createClient();
   const today = getTodayYMD();
 
-  const [tasks, setTasks] = useState<DailyTask[]>(initialTasks);
+  const { data: tasks = initialTasks, mutate } = useSWR<DailyTask[]>(
+    `daily_tasks:${userId}`,
+    { fallbackData: initialTasks }
+  );
+
   const [title, setTitle] = useState('');
   const [isRoutine, setIsRoutine] = useState(false);
 
@@ -24,6 +29,7 @@ export function DailySpaceClient({ initialTasks, userId }: Props) {
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) return;
+
     const { data, error } = await supabase
       .from('daily_tasks')
       .insert({
@@ -36,7 +42,9 @@ export function DailySpaceClient({ initialTasks, userId }: Props) {
       .single();
 
     if (!error && data) {
-      setTasks((prev) => [...prev, data as DailyTask]);
+      await mutate((prev = []) => [...prev, data as DailyTask], {
+        revalidate: false,
+      });
       setTitle('');
     }
   }
@@ -46,15 +54,30 @@ export function DailySpaceClient({ initialTasks, userId }: Props) {
     const isDoneToday = dates.includes(today);
     const nextDates = isDoneToday ? dates.filter((d) => d !== today) : [...dates, today];
 
-    setTasks((prev) =>
-      prev.map((t) => (t.id === task.id ? { ...t, done_dates: nextDates } : t))
+    // Update cache & UI seketika
+    await mutate(
+      (prev = []) =>
+        prev.map((t) => (t.id === task.id ? { ...t, done_dates: nextDates } : t)),
+      { revalidate: false }
     );
-    await supabase.from('daily_tasks').update({ done_dates: nextDates }).eq('id', task.id);
+
+    const { error } = await supabase
+      .from('daily_tasks')
+      .update({ done_dates: nextDates })
+      .eq('id', task.id);
+
+    // Jika gagal simpan ke database, sinkronkan ulang dari server
+    if (error) await mutate();
   }
 
   async function handleDelete(id: string) {
-    setTasks((prev) => prev.filter((t) => t.id !== id));
-    await supabase.from('daily_tasks').delete().eq('id', id);
+    // Hapus dari cache & UI seketika
+    await mutate((prev = []) => prev.filter((t) => t.id !== id), {
+      revalidate: false,
+    });
+
+    const { error } = await supabase.from('daily_tasks').delete().eq('id', id);
+    if (error) await mutate();
   }
 
   const renderItem = (t: DailyTask) => {

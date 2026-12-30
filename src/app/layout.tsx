@@ -6,6 +6,7 @@ import { SmartFloatingBar } from '@/components/flowmodoro/SmartFloatingBar';
 import { LogOutRitualModal } from '@/components/flowmodoro/LogOutRitualModal';
 import type { Metadata, Viewport } from 'next';
 import { getCachedUser } from '@/lib/supabase/get-user';
+import { SWRProvider } from '@/components/providers/SWRProvider';
 
 export const viewport: Viewport = {
   themeColor: '#2563EB',
@@ -49,6 +50,7 @@ export default async function RootLayout({
         className="antialiased min-h-screen"
         style={{ backgroundColor: 'var(--bg-main)', color: 'var(--text-primary)' }}
       >
+        <SWRProvider userId={user?.id ?? null}>
         <FlowmodoroProvider userId={user?.id ?? null}>
           <AppNavbar
             initialDisplayName={displayName}
@@ -60,6 +62,7 @@ export default async function RootLayout({
           <SmartFloatingBar />
           <LogOutRitualModal />
         </FlowmodoroProvider>
+        </SWRProvider>
       </body>
     </html>
   );

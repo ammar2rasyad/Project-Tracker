@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { getCachedUser } from './lib/supabase/get-user';
 
 export async function middleware(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
@@ -28,6 +29,7 @@ export async function middleware(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  // const user = await getCachedUser();
 
   const isLoginPage = request.nextUrl.pathname.startsWith('/login');
 
@@ -50,6 +52,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|sw\\.js|manifest\\.webmanifest|api/pwa-icon|pitterpat/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|wasm)$).*)',
+   '/((?!_next/static|_next/image|favicon.ico|pitterpat|api|sw\\.js|manifest\\.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp|wasm|js|css|gait)$).*)',
   ],
 };

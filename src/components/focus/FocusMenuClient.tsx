@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import useSWR from 'swr';
 import { Play, Plus } from 'lucide-react';
 import {
   daysBetween,
@@ -39,13 +40,18 @@ export function FocusMenuClient({
   userId,
 }: FocusMenuClientProps) {
   const router = useRouter();
+  const { data: projects = initialProjects, mutate } = useSWR<Project[]>(
+    `projects:${userId}`,
+    { fallbackData: initialProjects }
+  );
+
   const [filterTrack, setFilterTrack] = useState<'all' | TrackType>('all');
   const [filterEnergy, setFilterEnergy] = useState<'all' | EnergyType>('all');
   const [deadlineOverride, setDeadlineOverride] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
 
   const today = offsetYMD(0);
-  const activeProjects = initialProjects.filter((p) => p.status === 'Active');
+  const activeProjects = projects.filter((p) => p.status === 'Active');
 
   const getDeadlineLeft = (p: Project) =>
     p.deadline_date ? daysBetween(today, p.deadline_date) : null;
@@ -380,8 +386,9 @@ export function FocusMenuClient({
           project={null}
           userId={userId}
           onClose={() => setModalOpen(false)}
-          onSaved={() => {
+          onSaved={async () => {
             setModalOpen(false);
+            await mutate();
             router.refresh();
           }}
         />
