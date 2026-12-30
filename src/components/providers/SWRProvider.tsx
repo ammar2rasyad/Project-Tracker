@@ -1,12 +1,28 @@
 'use client';
 
-import { useEffect } from 'react';
+import { createContext, useContext, useEffect } from 'react';
 import { SWRConfig, preload } from 'swr';
 import { createClient } from '@/lib/supabase/client';
 
-async function supabaseFetcher(key: string) {
+interface AppUserContextValue {
+  userId: string | null;
+  displayName: string;
+}
+
+const AppUserContext = createContext<AppUserContextValue>({
+  userId: null,
+  displayName: 'Teman',
+});
+
+export function useAppUser() {
+  return useContext(AppUserContext);
+}
+
+export async function supabaseFetcher(key: string) {
   const supabase = createClient();
   const [table, userId] = key.split(':');
+
+  if (!userId) return [];
 
   if (table === 'projects') {
     const { data, error } = await supabase
@@ -38,37 +54,50 @@ async function supabaseFetcher(key: string) {
     return data ?? [];
   }
 
+  if (table === 'focus_sessions') {
+    const { data, error } = await supabase
+      .from('focus_sessions')
+      .select('*')
+      .eq('user_id', userId)
+      .order('session_date', { ascending: false });
+    if (error) throw error;
+    return data ?? [];
+  }
+
   return [];
 }
 
 export function SWRProvider({
   userId,
+  displayName = 'Teman',
   children,
 }: {
   userId: string | null;
+  displayName?: string;
   children: React.ReactNode;
 }) {
-  // Preload data tab lain di latar belakang begitu aplikasi terbuka
   useEffect(() => {
     if (!userId) return;
-    const timer = setTimeout(() => {
-      preload(`projects:${userId}`, supabaseFetcher);
-      preload(`daily_tasks:${userId}`, supabaseFetcher);
-      preload(`tasks:${userId}`, supabaseFetcher);
-    }, 300);
-    return () => clearTimeout(timer);
+    // Preload semua data utama di latar belakang begitu aplikasi terbuka
+    preload(`projects:${userId}`, supabaseFetcher);
+    preload(`daily_tasks:${userId}`, supabaseFetcher);
+    preload(`tasks:${userId}`, supabaseFetcher);
+    preload(`focus_sessions:${userId}`, supabaseFetcher);
   }, [userId]);
 
   return (
-    <SWRConfig
-      value={{
-        fetcher: supabaseFetcher,
-        revalidateOnFocus: false,      // Jangan fetch ulang hanya karena ganti tab browser
-        revalidateOnReconnect: true,
-        dedupingInterval: 10_000,      // Cegah request ganda dalam 10 detik
-      }}
-    >
-      {children}
-    </SWRConfig>
+    <AppUserContext.Provider value={{ userId, displayName }}>
+      <SWRConfig
+        value={{
+          fetcher: supabaseFetcher,
+          revalidateOnFocus: false,
+          revalidateOnReconnect: true,
+          revalidateIfStale: false, // Data hanya refresh saat dipanggil mutate()
+          dedupingInterval: 10_000,
+        }}
+      >
+        {children}
+      </SWRConfig>
+    </AppUserContext.Provider>
   );
 }

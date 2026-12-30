@@ -6,22 +6,29 @@ import { Check, Plus, Trash2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { getTodayYMD, type DailyTask } from '@/types/database';
 
-interface Props {
-  initialTasks: DailyTask[];
-  userId: string;
-}
+import { useAppUser } from '@/components/providers/SWRProvider';
 
-export function DailySpaceClient({ initialTasks, userId }: Props) {
+export function DailySpaceClient() {
   const supabase = createClient();
   const today = getTodayYMD();
+  const { userId } = useAppUser();
 
-  const { data: tasks = initialTasks, mutate } = useSWR<DailyTask[]>(
-    `daily_tasks:${userId}`,
-    { fallbackData: initialTasks }
+  const { data: tasks = [], isLoading, mutate } = useSWR<DailyTask[]>(
+    userId ? `daily_tasks:${userId}` : null
   );
 
   const [title, setTitle] = useState('');
   const [isRoutine, setIsRoutine] = useState(false);
+
+  if (!userId || (isLoading && tasks.length === 0)) {
+    return (
+      <div className="space-y-4 animate-pulse max-w-2xl mx-auto py-2">
+        <div className="h-8 w-44 rounded-xl" style={{ backgroundColor: 'var(--surface-secondary)' }} />
+        <div className="h-28 w-full rounded-2xl" style={{ backgroundColor: 'var(--surface-secondary)' }} />
+        <div className="h-40 w-full rounded-2xl" style={{ backgroundColor: 'var(--surface-secondary)' }} />
+      </div>
+    );
+  }
 
   const routines = tasks.filter((t) => t.is_routine);
   const oneOffs = tasks.filter((t) => !t.is_routine);

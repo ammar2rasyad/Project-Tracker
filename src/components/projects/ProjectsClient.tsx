@@ -2,16 +2,12 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import useSWR from 'swr';
 import { Plus } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { useAppUser } from '@/components/providers/SWRProvider';
 import { getProjectProgress, getTodayYMD, type Project, type ProjectStatus } from '@/types/database';
 import { ProjectModal } from './ProjectModal';
-
-interface ProjectsClientProps {
-  initialProjects: Project[];
-  userId: string;
-}
 
 const KANBAN_COLS: { key: ProjectStatus; label: string }[] = [
   { key: 'Active', label: 'Active (WIP Max 3)' },
@@ -19,11 +15,16 @@ const KANBAN_COLS: { key: ProjectStatus; label: string }[] = [
   { key: 'Shipped', label: 'Shipped (Selesai)' },
 ];
 
-export function ProjectsClient({ initialProjects, userId }: ProjectsClientProps) {
+export function ProjectsClient() {
   const supabase = createClient();
-  const router = useRouter();
+  const { userId } = useAppUser();
 
-  const [projects, setProjects] = useState<Project[]>(initialProjects);
+  const {
+    data: rawProjects = [],
+    isLoading,
+    mutate,
+  } = useSWR<Project[]>(userId ? `projects:${userId}` : null);
+
   const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list');
   const [statusFilter, setStatusFilter] = useState<'all' | ProjectStatus>('all');
   const [modalOpen, setModalOpen] = useState(false);
@@ -31,25 +32,59 @@ export function ProjectsClient({ initialProjects, userId }: ProjectsClientProps)
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<ProjectStatus | null>(null);
 
+  if (!userId || (isLoading && rawProjects.length === 0)) {
+    return (
+      <div className="space-y-4 animate-pulse py-2">
+        <div
+          className="h-8 w-64 rounded-xl"
+          style={{ backgroundColor: 'var(--surface-secondary)' }}
+        />
+        <div
+          className="h-24 w-full rounded-[20px]"
+          style={{ backgroundColor: 'var(--surface-secondary)' }}
+        />
+        <div
+          className="h-24 w-full rounded-[20px]"
+          style={{ backgroundColor: 'var(--surface-secondary)' }}
+        />
+        <div
+          className="h-24 w-full rounded-[20px]"
+          style={{ backgroundColor: 'var(--surface-secondary)' }}
+        />
+      </div>
+    );
+  }
+
+  // Urutkan ulang berdasarkan created_at terbaru tanpa request query terpisah
+  const projects = [...rawProjects].sort((a, b) =>
+    (b.created_at || '').localeCompare(a.created_at || '')
+  );
+
   async function refreshProjects() {
-    const { data } = await supabase
-      .from('projects')
-      .select('*, tasks(*)')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false });
-    if (data) setProjects(data as Project[]);
-    router.refresh();
+    await mutate();
   }
 
   async function updateStatus(projectId: string, newStatus: ProjectStatus) {
-    setProjects((prev) =>
-      prev.map((p) => (p.id === projectId ? { ...p, status: newStatus } : p))
+    const today = getTodayYMD();
+
+    await mutate(
+      (prev = []) =>
+        prev.map((p) =>
+          p.id === projectId
+            ? { ...p, status: newStatus, last_touched_date: today }
+            : p
+        ),
+      { revalidate: false }
     );
-    await supabase
+
+    const { error } = await supabase
       .from('projects')
-      .update({ status: newStatus, last_touched_date: getTodayYMD() })
+      .update({ status: newStatus, last_touched_date: today })
       .eq('id', projectId);
-    router.refresh();
+
+    if (error) {
+      await mutate();
+    }
   }
 
   const filteredList = projects.filter(
@@ -227,7 +262,10 @@ export function ProjectsClient({ initialProjects, userId }: ProjectsClientProps)
                 onDrop={(e) => {
                   e.preventDefault();
                   setDragOverCol(null);
-                  if (draggedId) updateStatus(draggedId, col.key);
+                  const dragged = projects.find((p) => p.id === draggedId);
+                  if (dragged && dragged.status !== col.key) {
+                    updateStatus(dragged.id, col.key);
+                  }
                   setDraggedId(null);
                 }}
                 className="rounded-[18px] p-3.5 min-h-[260px] flex flex-col gap-2.5 border-2 border-dashed transition"
@@ -257,6 +295,10 @@ export function ProjectsClient({ initialProjects, userId }: ProjectsClientProps)
                       key={p.id}
                       draggable
                       onDragStart={() => setDraggedId(p.id)}
+                      onDragEnd={() => {
+                        setDraggedId(null);
+                        setDragOverCol(null);
+                      }}
                       className="rounded-[14px] p-3.5 flex flex-col gap-2.5 cursor-grab active:cursor-grabbing"
                       style={{ backgroundColor: 'var(--surface-card)', boxShadow: 'var(--shadow-card)' }}
                     >

@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import useSWR from 'swr';
 import {
   Coffee,
   Pause,
@@ -10,6 +12,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import type { Project, Task, TrackType } from '@/types/database';
+import { useAppUser } from '@/components/providers/SWRProvider';
 import {
   formatHMS,
   useFlowmodoro,
@@ -17,32 +20,41 @@ import {
 } from './FlowmodoroProvider';
 import { PitterpatStage } from './PitterpatStage';
 
-interface Props {
-  projects: Project[];
-  tasks: Task[];
-  initialProjectId?: string;
-  initialTrack?: TrackType;
-  initialTaskId?: string;
-}
-
-export function FlowmodoroRoomClient({
-  projects,
-  tasks,
-  initialProjectId,
-  initialTrack,
-  initialTaskId,
-}: Props) {
+export function FlowmodoroRoomClient() {
   const fm = useFlowmodoro();
+  const searchParams = useSearchParams();
+  const { userId } = useAppUser();
+
+  const initialProjectId = searchParams.get('project') || undefined;
+  const rawTrack = searchParams.get('track');
+  const initialTrack: TrackType | undefined =
+    rawTrack === 'logic' || rawTrack === 'visual' || rawTrack === 'verbal'
+      ? rawTrack
+      : undefined;
+  const initialTaskId = searchParams.get('task') || undefined;
+
+  const { data: projects = [] } = useSWR<Project[]>(
+    userId ? `projects:${userId}` : null
+  );
+  const { data: tasks = [] } = useSWR<Task[]>(
+    userId ? `tasks:${userId}` : null
+  );
+
   const [appliedInit, setAppliedInit] = useState(false);
 
-  // Set target dari query URL hanya saat timer idle (agar tidak menimpa sesi yang sedang jalan)
+  // Set target dari query URL hanya saat timer idle & daftar proyek sudah siap
   useEffect(() => {
     if (appliedInit) return;
-    setAppliedInit(true);
-    if (fm.status !== 'idle' || !initialProjectId) return;
+    if (!initialProjectId || fm.status !== 'idle') {
+      setAppliedInit(true);
+      return;
+    }
+    if (projects.length === 0) return;
 
     const proj = projects.find((p) => p.id === initialProjectId);
+    setAppliedInit(true);
     if (!proj) return;
+
     const tr = initialTrack || 'logic';
     const task = tasks.find((t) => t.id === initialTaskId);
 
@@ -118,7 +130,7 @@ export function FlowmodoroRoomClient({
       >
         <PitterpatStage />
 
-                {/* Pemilih Pet & Coat Dinamis */}
+        {/* Pemilih Pet & Coat Dinamis */}
         <div className="w-full flex flex-col items-center gap-3">
           {fm.availableAnimals.length > 0 && (
             <div className="flex items-center gap-2">

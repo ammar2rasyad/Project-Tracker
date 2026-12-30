@@ -8,9 +8,10 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useRouter } from 'next/navigation';
+import { mutate } from 'swr';
 import { createClient } from '@/lib/supabase/client';
 import { getTodayYMD, type TrackType } from '@/types/database';
+
 
 export type TimerStatus = 'idle' | 'running' | 'paused' | 'break';
 export type SoundType = 'off' | 'brown' | 'rain' | 'drone';
@@ -133,7 +134,6 @@ export function FlowmodoroProvider({
   userId: string | null;
   children: React.ReactNode;
 }) {
-  const router = useRouter();
   const supabase = createClient();
 
   const [hydrated, setHydrated] = useState(false);
@@ -626,10 +626,14 @@ export function FlowmodoroProvider({
         showToast(`Sesi tersimpan (+${minutesToSave}m).`);
       }
 
-      router.refresh();
+ // Sinkronkan cache SWR di latar belakang (Summary, Focus Menu, Flowmodoro, Detail Proyek)
+      mutate(`focus_sessions:${userId}`);
+      if (projectId || taskId) mutate(`projects:${userId}`);
+      if (taskId) mutate(`tasks:${userId}`);
+
       return null;
     },
-    [userId, elapsedSec, supabase, projectId, taskId, track, startBreak, showToast, router]
+    [userId, elapsedSec, supabase, projectId, taskId, track, startBreak, showToast]
   );
 
   const registerPitterpatCanvas = useCallback((canvas: HTMLCanvasElement | null) => {

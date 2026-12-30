@@ -1,10 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
+import useSWR, { mutate } from 'swr';
 import { ArrowLeft, Check, Copy, Play } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { useAppUser } from '@/components/providers/SWRProvider';
 import {
   formatMinutes,
   getProjectProgress,
@@ -23,26 +25,34 @@ import { TaskEditModal } from './TaskEditModal';
 
 const ROADMAP_PHASES = ['Konsep & Skema', 'Core MVP', 'Polish & Konten', 'Rilis'];
 
-interface ProjectDetailClientProps {
-  initialProject: Project;
-  initialTasks: Task[];
-  initialSessions: FocusSession[];
-  initialTrack?: TrackType;
-  userId: string;
-}
-
-export function ProjectDetailClient({
-  initialProject,
-  initialTasks,
-  initialSessions,
-  initialTrack = 'logic',
-  userId,
-}: ProjectDetailClientProps) {
+export function ProjectDetailClient() {
   const supabase = createClient();
-  const router = useRouter();
+  const params = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
+  const { userId } = useAppUser();
 
-  const [project, setProject] = useState<Project>(initialProject);
-  const [tasks, setTasks] = useState<Task[]>(initialTasks);
+  const id = params.id;
+  const rawTrack = searchParams.get('track');
+  const initialTrack: TrackType =
+    rawTrack === 'visual' || rawTrack === 'verbal' ? rawTrack : 'logic';
+
+  const { data: projects = [], isLoading: loadProj } = useSWR<Project[]>(
+    userId ? `projects:${userId}` : null
+  );
+  const { data: allTasks = [], isLoading: loadTasks } = useSWR<Task[]>(
+    userId ? `tasks:${userId}` : null
+  );
+  const { data: allSessions = [] } = useSWR<FocusSession[]>(
+    userId ? `focus_sessions:${userId}` : null
+  );
+
+  const project = projects.find((p) => p.id === id) ?? null;
+  const tasks =
+    loadTasks && allTasks.length === 0
+      ? project?.tasks || []
+      : allTasks.filter((t) => t.project_id === id);
+  const sessions = allSessions.filter((s) => s.project_id === id);
+
   const [activeTab, setActiveTab] = useState<'execution' | 'analytics'>('execution');
   const [activeTrack, setActiveTrack] = useState<TrackType>(initialTrack);
   const [chartMode, setChartMode] = useState<'daily' | 'weekly'>('daily');
@@ -58,22 +68,48 @@ export function ProjectDetailClient({
   const [editProjectOpen, setEditProjectOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
 
+  useEffect(() => {
+    setActiveTrack(initialTrack);
+  }, [id, initialTrack]);
+
+  if (!userId || (loadProj && !project)) {
+    return (
+      <div className="space-y-4 animate-pulse py-2">
+        <div className="h-9 w-32 rounded-full" style={{ backgroundColor: 'var(--surface-secondary)' }} />
+        <div className="h-36 w-full rounded-[20px]" style={{ backgroundColor: 'var(--surface-secondary)' }} />
+        <div className="h-64 w-full rounded-[20px]" style={{ backgroundColor: 'var(--surface-secondary)' }} />
+      </div>
+    );
+  }
+
+  if (!project) {
+    return (
+      <div
+        className="rounded-[20px] p-10 text-center flex flex-col items-center gap-3"
+        style={{ backgroundColor: 'var(--surface-card)', boxShadow: 'var(--shadow-card)' }}
+      >
+        <p className="font-bold">Proyek tidak ditemukan</p>
+        <Link
+          href="/projects"
+          className="px-4 py-2 rounded-full text-sm font-semibold"
+          style={{ backgroundColor: 'var(--surface-pill)' }}
+        >
+          Kembali ke Daftar Proyek
+        </Link>
+      </div>
+    );
+  }
+
   const prog = getProjectProgress(tasks);
   const ringCirc = 2 * Math.PI * 48;
   const ringOffset = ringCirc * (1 - prog.overall / 100);
 
   async function refreshAll() {
-    const [pRes, tRes] = await Promise.all([
-      supabase.from('projects').select('*').eq('id', project.id).single(),
-      supabase
-        .from('tasks')
-        .select('*')
-        .eq('project_id', project.id)
-        .order('created_at', { ascending: true }),
+    if (!userId) return;
+    await Promise.all([
+      mutate(`projects:${userId}`),
+      mutate(`tasks:${userId}`),
     ]);
-    if (pRes.data) setProject(pRes.data as Project);
-    if (tRes.data) setTasks(tRes.data as Task[]);
-    router.refresh();
   }
 
   function copyWithToast(text: string, label: string) {
@@ -83,41 +119,108 @@ export function ProjectDetailClient({
   }
 
   async function handleStatusChange(newStatus: ProjectStatus) {
-    setProject((prev) => ({ ...prev, status: newStatus }));
-    await supabase
+    if (!project || !userId) return;
+    const today = getTodayYMD();
+
+    await mutate<Project[]>(
+      `projects:${userId}`,
+      (prev = []) =>
+        prev.map((p) =>
+          p.id === project.id ? { ...p, status: newStatus, last_touched_date: today } : p
+        ),
+      { revalidate: false }
+    );
+
+    const { error } = await supabase
       .from('projects')
-      .update({ status: newStatus, last_touched_date: getTodayYMD() })
+      .update({ status: newStatus, last_touched_date: today })
       .eq('id', project.id);
-    router.refresh();
+
+    if (error) {
+      await mutate(`projects:${userId}`);
+    }
   }
 
   async function handlePhaseChange(phaseIdx: number) {
-    setProject((prev) => ({ ...prev, roadmap_phase: phaseIdx }));
-    await supabase
+    if (!project || !userId) return;
+    const today = getTodayYMD();
+
+    await mutate<Project[]>(
+      `projects:${userId}`,
+      (prev = []) =>
+        prev.map((p) =>
+          p.id === project.id ? { ...p, roadmap_phase: phaseIdx, last_touched_date: today } : p
+        ),
+      { revalidate: false }
+    );
+
+    const { error } = await supabase
       .from('projects')
-      .update({ roadmap_phase: phaseIdx, last_touched_date: getTodayYMD() })
+      .update({ roadmap_phase: phaseIdx, last_touched_date: today })
       .eq('id', project.id);
+
+    if (error) {
+      await mutate(`projects:${userId}`);
+    }
   }
 
   async function handleToggleTask(task: Task) {
+    if (!project || !userId) return;
     const nextDone = !task.done;
     const completedDate = nextDone ? getTodayYMD() : null;
-    setTasks((prev) =>
-      prev.map((t) =>
-        t.id === task.id ? { ...t, done: nextDone, completed_date: completedDate } : t
-      )
-    );
-    await supabase
-      .from('tasks')
-      .update({ done: nextDone, completed_date: completedDate })
-      .eq('id', task.id);
-    await supabase
-      .from('projects')
-      .update({ last_touched_date: getTodayYMD() })
-      .eq('id', project.id);
+    const today = getTodayYMD();
+
+    // Update cache tasks & projects (karena projects memuat tasks(*)) seketika
+    await Promise.all([
+      mutate<Task[]>(
+        `tasks:${userId}`,
+        (prev = []) =>
+          prev.map((t) =>
+            t.id === task.id ? { ...t, done: nextDone, completed_date: completedDate } : t
+          ),
+        { revalidate: false }
+      ),
+      mutate<Project[]>(
+        `projects:${userId}`,
+        (prev = []) =>
+          prev.map((p) =>
+            p.id === project.id
+              ? {
+                  ...p,
+                  last_touched_date: today,
+                  tasks: (p.tasks || []).map((t) =>
+                    t.id === task.id
+                      ? { ...t, done: nextDone, completed_date: completedDate }
+                      : t
+                  ),
+                }
+              : p
+          ),
+        { revalidate: false }
+      ),
+    ]);
+
+    const [taskRes, projRes] = await Promise.all([
+      supabase
+        .from('tasks')
+        .update({ done: nextDone, completed_date: completedDate })
+        .eq('id', task.id),
+      supabase
+        .from('projects')
+        .update({ last_touched_date: today })
+        .eq('id', project.id),
+    ]);
+
+    if (taskRes.error || projRes.error) {
+      await Promise.all([
+        mutate(`tasks:${userId}`),
+        mutate(`projects:${userId}`),
+      ]);
+    }
   }
 
   async function handleBreakDownTask(task: Task) {
+    if (!project || !userId) return;
     const base = task.title.replace(/^(Langkah \d+.*:\s*)/i, '');
     await supabase.from('tasks').insert([
       {
@@ -142,7 +245,7 @@ export function ProjectDetailClient({
 
   async function handleAddTask(e: React.FormEvent) {
     e.preventDefault();
-    if (!newTitle.trim()) return;
+    if (!project || !userId || !newTitle.trim()) return;
     await supabase.from('tasks').insert({
       user_id: userId,
       project_id: project.id,
@@ -174,16 +277,16 @@ export function ProjectDetailClient({
     path: '',
   };
 
-  // Hitung Heatmap 12 Minggu & Rekap Waktu
+  // Hitung Heatmap 12 Minggu & Rekap Waktu (otomatis ikut live dari SWR)
   const hmMap: Record<string, number> = {};
-  initialSessions.forEach((s) => {
+  sessions.forEach((s) => {
     hmMap[s.session_date] = (hmMap[s.session_date] || 0) + (s.minutes || 0);
   });
-  const totalMins = initialSessions.reduce((a, b) => a + (b.minutes || 0), 0);
+  const totalMins = sessions.reduce((a, b) => a + (b.minutes || 0), 0);
   const todayYmd = offsetYMD(0);
   const todayMins = hmMap[todayYmd] || 0;
   const weekStart = offsetYMD(-6);
-  const weekMins = initialSessions
+  const weekMins = sessions
     .filter((s) => s.session_date >= weekStart)
     .reduce((a, b) => a + (b.minutes || 0), 0);
 

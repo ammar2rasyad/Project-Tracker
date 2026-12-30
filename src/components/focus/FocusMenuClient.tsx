@@ -16,11 +16,7 @@ import {
 } from '@/types/database';
 import { ProjectModal } from '@/components/projects/ProjectModal';
 
-interface FocusMenuClientProps {
-  initialProjects: Project[];
-  displayName: string;
-  userId: string;
-}
+import { useAppUser } from '@/components/providers/SWRProvider';
 
 const TRACK_LABELS: Record<TrackType, string> = {
   logic: 'Logic',
@@ -34,15 +30,12 @@ const TRACK_COLORS: Record<TrackType, string> = {
   verbal: 'var(--accent-verbal)',
 };
 
-export function FocusMenuClient({
-  initialProjects,
-  displayName,
-  userId,
-}: FocusMenuClientProps) {
+export function FocusMenuClient() {
   const router = useRouter();
-  const { data: projects = initialProjects, mutate } = useSWR<Project[]>(
-    `projects:${userId}`,
-    { fallbackData: initialProjects }
+  const { userId, displayName } = useAppUser();
+
+  const { data: projects = [], isLoading, mutate } = useSWR<Project[]>(
+    userId ? `projects:${userId}` : null
   );
 
   const [filterTrack, setFilterTrack] = useState<'all' | TrackType>('all');
@@ -101,6 +94,20 @@ export function FocusMenuClient({
     if (uA !== uB) return uA - uB;
     return (b.project.last_touched_date || '').localeCompare(a.project.last_touched_date || '');
   });
+
+    if (!userId || (isLoading && projects.length === 0)) {
+    return (
+      <div className="space-y-4 animate-pulse py-2">
+        <div className="h-8 w-64 rounded-xl" style={{ backgroundColor: 'var(--surface-secondary)' }} />
+        <div className="h-28 w-full rounded-2xl" style={{ backgroundColor: 'var(--surface-secondary)' }} />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="h-56 rounded-2xl" style={{ backgroundColor: 'var(--surface-secondary)' }} />
+          <div className="h-56 rounded-2xl" style={{ backgroundColor: 'var(--surface-secondary)' }} />
+          <div className="h-56 rounded-2xl" style={{ backgroundColor: 'var(--surface-secondary)' }} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -389,7 +396,7 @@ export function FocusMenuClient({
           onSaved={async () => {
             setModalOpen(false);
             await mutate();
-            router.refresh();
+            // router.refresh();
           }}
         />
       )}

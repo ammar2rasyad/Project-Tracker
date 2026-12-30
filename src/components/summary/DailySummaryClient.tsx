@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import useSWR from 'swr';
 import { ChevronLeft, ChevronRight, Download } from 'lucide-react';
 import {
   formatMinutes,
@@ -10,23 +11,46 @@ import {
   type Project,
   type Task,
 } from '@/types/database';
+import { useAppUser } from '@/components/providers/SWRProvider';
 
-interface Props {
-  projects: Project[];
-  tasks: Task[];
-  sessions: FocusSession[];
-  dailyTasks: DailyTask[];
-  displayName: string;
-}
-
-export function DailySummaryClient({
-  projects,
-  tasks,
-  sessions,
-  dailyTasks,
-  displayName,
-}: Props) {
+export function DailySummaryClient() {
+  const { userId, displayName } = useAppUser();
   const [selectedDate, setSelectedDate] = useState(offsetYMD(0));
+
+  const { data: projects = [], isLoading: loadProj } = useSWR<Project[]>(
+    userId ? `projects:${userId}` : null
+  );
+  const { data: tasks = [], isLoading: loadTasks } = useSWR<Task[]>(
+    userId ? `tasks:${userId}` : null
+  );
+  const { data: sessions = [], isLoading: loadSess } = useSWR<FocusSession[]>(
+    userId ? `focus_sessions:${userId}` : null
+  );
+  const { data: dailyTasks = [], isLoading: loadDaily } = useSWR<DailyTask[]>(
+    userId ? `daily_tasks:${userId}` : null
+  );
+
+  const isInitialLoading =
+    !userId ||
+    ((loadProj || loadTasks || loadSess || loadDaily) &&
+      projects.length === 0 &&
+      tasks.length === 0 &&
+      sessions.length === 0 &&
+      dailyTasks.length === 0);
+
+  if (isInitialLoading) {
+    return (
+      <div className="space-y-4 animate-pulse py-2">
+        <div className="h-8 w-48 rounded-xl" style={{ backgroundColor: 'var(--surface-secondary)' }} />
+        <div className="h-16 w-full rounded-2xl" style={{ backgroundColor: 'var(--surface-secondary)' }} />
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="h-24 rounded-2xl" style={{ backgroundColor: 'var(--surface-secondary)' }} />
+          <div className="h-24 rounded-2xl" style={{ backgroundColor: 'var(--surface-secondary)' }} />
+          <div className="h-24 rounded-2xl" style={{ backgroundColor: 'var(--surface-secondary)' }} />
+        </div>
+      </div>
+    );
+  }
 
   const daySessions = sessions.filter((s) => s.session_date === selectedDate);
   const totalMins = daySessions.reduce((a, b) => a + (b.minutes || 0), 0);

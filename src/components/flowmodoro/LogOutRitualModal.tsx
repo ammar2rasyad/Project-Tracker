@@ -17,7 +17,7 @@ export function LogOutRitualModal() {
   const minutesPreview = Math.max(1, Math.round(fm.elapsedSec / 60));
   const breakPreview = Math.max(1, Math.round(minutesPreview / 5));
 
-  async function submit(startBreakAfter: boolean) {
+    async function submit(startBreakAfter: boolean) {
     setSaving(true);
     setErrMsg('');
     const err = await fm.saveSession({

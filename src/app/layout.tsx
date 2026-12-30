@@ -50,7 +50,7 @@ export default async function RootLayout({
         className="antialiased min-h-screen"
         style={{ backgroundColor: 'var(--bg-main)', color: 'var(--text-primary)' }}
       >
-        <SWRProvider userId={user?.id ?? null}>
+        <SWRProvider userId={user?.id ?? null} displayName={displayName ?? undefined}>
         <FlowmodoroProvider userId={user?.id ?? null}>
           <AppNavbar
             initialDisplayName={displayName}
