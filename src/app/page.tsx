@@ -2,12 +2,11 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { FocusMenuClient } from '@/components/focus/FocusMenuClient';
 import type { Project } from '@/types/database';
+import { getCachedUser } from '@/lib/supabase/get-user';
 
 export default async function HomePage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCachedUser();
 
   if (!user) redirect('/login');
 

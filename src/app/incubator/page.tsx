@@ -2,12 +2,11 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { IncubatorClient } from '@/components/incubator/IncubatorClient';
 import type { IncubatorIdea, Project } from '@/types/database';
+import { getCachedUser } from '@/lib/supabase/get-user';
 
 export default async function IncubatorPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+ const user = await getCachedUser();
 
   if (!user) redirect('/login');
 

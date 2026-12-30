@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { ProjectDetailClient } from '@/components/projects/ProjectDetailClient';
 import type { FocusSession, Project, Task, TrackType } from '@/types/database';
+import { getCachedUser } from '@/lib/supabase/get-user';
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -13,9 +14,7 @@ export default async function ProjectDetailPage({ params, searchParams }: PagePr
   const sp = await searchParams;
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCachedUser();
 
   if (!user) redirect('/login');
 

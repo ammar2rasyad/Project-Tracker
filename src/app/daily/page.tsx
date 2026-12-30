@@ -2,12 +2,11 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { DailySpaceClient } from '@/components/daily/DailySpaceClient';
 import type { DailyTask } from '@/types/database';
+import { getCachedUser } from '@/lib/supabase/get-user';
 
 export default async function DailyPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCachedUser();
 
   if (!user) redirect('/login');
 

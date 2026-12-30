@@ -5,6 +5,7 @@ import { FlowmodoroProvider } from '@/components/flowmodoro/FlowmodoroProvider';
 import { SmartFloatingBar } from '@/components/flowmodoro/SmartFloatingBar';
 import { LogOutRitualModal } from '@/components/flowmodoro/LogOutRitualModal';
 import type { Metadata, Viewport } from 'next';
+import { getCachedUser } from '@/lib/supabase/get-user';
 
 export const viewport: Viewport = {
   themeColor: '#2563EB',
@@ -30,9 +31,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }) {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCachedUser();
 
   let displayName: string | null = null;
   if (user) {

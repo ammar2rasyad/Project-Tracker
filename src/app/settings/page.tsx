@@ -1,12 +1,11 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { PushNotificationPanel } from '@/components/settings/PushNotificationPanel';
+import { getCachedUser } from '@/lib/supabase/get-user';
 
 export default async function SettingsPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+ const user = await getCachedUser();
 
   if (!user) redirect('/login');
 

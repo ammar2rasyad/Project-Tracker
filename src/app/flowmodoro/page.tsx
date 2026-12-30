@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { FlowmodoroRoomClient } from '@/components/flowmodoro/FlowmodoroRoomClient';
 import type { Project, Task, TrackType } from '@/types/database';
+import { getCachedUser } from '@/lib/supabase/get-user';
 
 interface PageProps {
   searchParams: Promise<{ project?: string; track?: string; task?: string }>;
@@ -11,9 +12,7 @@ export default async function FlowmodoroPage({ searchParams }: PageProps) {
   const sp = await searchParams;
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCachedUser();
 
   if (!user) redirect('/login');
 

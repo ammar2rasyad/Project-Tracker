@@ -2,12 +2,11 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { DailySummaryClient } from '@/components/summary/DailySummaryClient';
 import type { DailyTask, FocusSession, Project, Task } from '@/types/database';
+import { getCachedUser } from '@/lib/supabase/get-user';
 
 export default async function SummaryPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCachedUser();
 
   if (!user) redirect('/login');
 
